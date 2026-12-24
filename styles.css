@@ -339,7 +339,7 @@ body {
   border-radius: 4px;
   box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
   overflow: hidden;
-  touch-action: none;
+  touch-action: pan-y;
   background: #ffffff;
 }
 
@@ -348,6 +348,7 @@ body {
   cursor: grab;
   max-width: 100%;
   max-height: 460px;
+  touch-action: pan-y;
 }
 
 #cropCanvas:active {

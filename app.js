@@ -55,7 +55,7 @@
       title: "Contact",
       html: `
         <p>Found a preset that needs updating, or have feedback about PP Photo Resizer?</p>
-        <p><strong>Before publishing:</strong> replace this placeholder with your real support email or contact link (for example, <code>support@yourdomain.com</code>).</p>
+        <p>Email: <a href="mailto:bhattmani10@gmail.com">bhattmani10@gmail.com</a></p>
         <p>Please do <strong>not</strong> email personal ID photos or passport scans.</p>
       `
     }
@@ -145,10 +145,14 @@
     exportQuality: null,
     exportTimer: null,
     exportToken: 0,
-    // Drag state
+    // Drag state (mouse) & pinch state (touch)
     isDragging: false,
     lastPointerX: 0,
-    lastPointerY: 0
+    lastPointerY: 0,
+    isPinching: false,
+    lastPinchDist: 0,
+    lastPinchMidX: 0,
+    lastPinchMidY: 0
   };
 
   const cropCtx = els.cropCanvas.getContext("2d");
@@ -677,9 +681,9 @@
       }
     });
 
-    // Canvas panning (pointer events)
+    // Canvas panning (mouse/pen pointer events; touch uses 1-finger page scroll and 2-finger pinch/pan)
     els.cropCanvas.addEventListener("pointerdown", (e) => {
-      if (!state.image) return;
+      if (!state.image || e.pointerType === "touch") return;
       state.isDragging = true;
       state.lastPointerX = e.clientX;
       state.lastPointerY = e.clientY;
@@ -688,7 +692,7 @@
     });
 
     els.cropCanvas.addEventListener("pointermove", (e) => {
-      if (!state.isDragging || !state.image) return;
+      if (!state.isDragging || !state.image || e.pointerType === "touch") return;
       const rect = els.cropCanvas.getBoundingClientRect();
       const dx = e.clientX - state.lastPointerX;
       const dy = e.clientY - state.lastPointerY;
@@ -707,6 +711,69 @@
     };
     els.cropCanvas.addEventListener("pointerup", endDrag);
     els.cropCanvas.addEventListener("pointercancel", endDrag);
+
+    // Touch pinch-to-zoom & 2-finger pan (1-finger drag scrolls the page natively via touch-action: pan-y)
+    const getTouchMetrics = (touches) => {
+      const a = touches[0];
+      const b = touches[1];
+      const dx = b.clientX - a.clientX;
+      const dy = b.clientY - a.clientY;
+      return {
+        dist: Math.hypot(dx, dy),
+        midX: (a.clientX + b.clientX) / 2,
+        midY: (a.clientY + b.clientY) / 2
+      };
+    };
+
+    els.cropCanvas.addEventListener(
+      "touchstart",
+      (e) => {
+        if (!state.image || e.touches.length !== 2) return;
+        e.preventDefault();
+        const { dist, midX, midY } = getTouchMetrics(e.touches);
+        state.isPinching = true;
+        state.lastPinchDist = dist;
+        state.lastPinchMidX = midX;
+        state.lastPinchMidY = midY;
+      },
+      { passive: false }
+    );
+
+    els.cropCanvas.addEventListener(
+      "touchmove",
+      (e) => {
+        if (!state.image || !state.isPinching || e.touches.length !== 2) return;
+        e.preventDefault();
+        const rect = els.cropCanvas.getBoundingClientRect();
+        const { dist, midX, midY } = getTouchMetrics(e.touches);
+
+        if (state.lastPinchDist > 0) {
+          const scaleFactor = dist / state.lastPinchDist;
+          state.zoom = clamp(state.zoom * scaleFactor, 1, 4);
+        }
+
+        state.offsetX += (midX - state.lastPinchMidX) / rect.width;
+        state.offsetY += (midY - state.lastPinchMidY) / rect.height;
+
+        state.lastPinchDist = dist;
+        state.lastPinchMidX = midX;
+        state.lastPinchMidY = midY;
+
+        syncSlidersFromState();
+        renderEditor();
+      },
+      { passive: false }
+    );
+
+    const endPinch = (e) => {
+      if (!state.isPinching) return;
+      if (e.touches && e.touches.length === 2) return;
+      state.isPinching = false;
+      state.lastPinchDist = 0;
+      scheduleExport();
+    };
+    els.cropCanvas.addEventListener("touchend", endPinch);
+    els.cropCanvas.addEventListener("touchcancel", endPinch);
 
     // Wheel zoom
     els.cropCanvas.addEventListener(
