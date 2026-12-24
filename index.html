@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PP Photo Resizer — Private Passport &amp; Visa Photo Tool</title>
+  <meta name="description" content="Resize, frame, and compress passport and visa photos to exact country dimensions and KB limits directly in your browser. 100% private — nothing is uploaded." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand" aria-label="PP Photo Resizer Home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+            <circle cx="12" cy="10" r="3"></circle>
+            <path d="M6.5 19c1.2-2.6 3.2-4 5.5-4s4.3 1.4 5.5 4"></path>
+          </svg>
+        </span>
+        <span class="brand-text">PP Photo Resizer</span>
+      </a>
+      <nav class="site-nav" aria-label="Site navigation">
+        <button type="button" class="nav-link" data-modal="guide">Photo Guide</button>
+        <button type="button" class="nav-link" data-modal="privacy">Privacy</button>
+        <button type="button" class="nav-link" data-modal="terms">Terms</button>
+        <button type="button" class="nav-link" data-modal="contact">Contact</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="main-content">
+    <section class="intro container">
+      <div class="intro-row">
+        <div>
+          <h1>Passport &amp; visa photo resizer</h1>
+          <p class="intro-subtitle">Exact dimensions, head &amp; eye-line guides, and target KB compression — processed 100% locally in your browser.</p>
+        </div>
+        <div class="privacy-badge" title="No server uploads">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            <path d="m9 12 2 2 4-4"></path>
+          </svg>
+          <span>Photos never leave your device</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="workspace container" aria-label="Photo editor workspace">
+      <!-- Left: Canvas & Crop Area -->
+      <div class="editor-column">
+        <div class="stage-card">
+          <div class="stage-topbar">
+            <div class="stage-meta">
+              <span id="stagePresetLabel" class="stage-pill">US Passport / Visa</span>
+              <span id="stageDimsLabel" class="stage-dims">600 × 600 px · 2 × 2 in</span>
+            </div>
+            <div class="stage-actions">
+              <label class="toggle-chip" title="Toggle head, eye-line, and chin guide">
+                <input type="checkbox" id="toggleGuide" checked />
+                <span>Framing guide</span>
+              </label>
+              <button type="button" id="changePhotoBtn" class="btn-ghost" hidden>Change photo</button>
+            </div>
+          </div>
+
+          <div class="canvas-shell" id="canvasShell">
+            <!-- Empty dropzone state -->
+            <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Upload a photo by clicking or dragging and dropping">
+              <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,image/*" hidden />
+              <div class="dropzone-icon" aria-hidden="true">
+                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+              </div>
+              <h2>Upload your photo</h2>
+              <p>Click to choose, drag &amp; drop, or paste an image (JPG, PNG, WebP)</p>
+              <span class="btn-primary dropzone-btn">Choose Photo</span>
+              <p class="dropzone-note">Tip: Use a clear, front-facing photo with even lighting and a plain background.</p>
+            </div>
+
+            <!-- Interactive editor canvas -->
+            <div id="editorContainer" class="editor-container" hidden>
+              <canvas id="cropCanvas" tabindex="0" aria-label="Interactive photo cropping canvas. Drag to reposition, scroll to zoom, or use arrow keys."></canvas>
+              <div id="guideOverlay" class="guide-overlay" aria-hidden="true">
+                <!-- Populated dynamically by JS to match preset ratios -->
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-footer" id="stageFooter" hidden>
+            <span class="hint-text">Drag to move · Scroll to zoom · Arrow keys to nudge</span>
+            <div class="quick-transform">
+              <button type="button" id="rotateLeftBtn" class="icon-btn" title="Rotate 90° left" aria-label="Rotate 90 degrees left">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              </button>
+              <button type="button" id="rotateRightBtn" class="icon-btn" title="Rotate 90° right" aria-label="Rotate 90 degrees right">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+              </button>
+              <button type="button" id="flipHBtn" class="icon-btn" title="Flip horizontally" aria-label="Flip horizontally">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="m16 7 4 5-4 5V7z"/><path d="M8 7 4 12l4 5V7z"/></svg>
+              </button>
+              <button type="button" id="centerBtn" class="icon-btn" title="Center &amp; fit" aria-label="Center and fit photo">Fit</button>
+              <button type="button" id="resetBtn" class="icon-btn" title="Reset all adjustments" aria-label="Reset all adjustments">Reset</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="errorBanner" class="error-banner" role="alert" hidden></div>
+
+        <!-- Compact adjustments card -->
+        <div class="panel controls-panel" id="adjustmentsPanel">
+          <div class="panel-header">
+            <h3>Framing &amp; Adjustments</h3>
+          </div>
+          <div class="sliders-grid">
+            <div class="control-row">
+              <div class="control-label">
+                <label for="zoomRange">Zoom</label>
+                <span id="zoomValue" class="control-val">100%</span>
+              </div>
+              <input type="range" id="zoomRange" min="1" max="4" step="0.01" value="1" disabled />
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <label for="straightenRange">Straighten</label>
+                <span id="straightenValue" class="control-val">0.0°</span>
+              </div>
+              <input type="range" id="straightenRange" min="-15" max="15" step="0.5" value="0" disabled />
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <label for="brightnessRange">Brightness</label>
+                <span id="brightnessValue" class="control-val">0</span>
+              </div>
+              <input type="range" id="brightnessRange" min="-40" max="40" step="1" value="0" disabled />
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <label for="contrastRange">Contrast</label>
+                <span id="contrastValue" class="control-val">0</span>
+              </div>
+              <input type="range" id="contrastRange" min="-40" max="40" step="1" value="0" disabled />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Presets, Size & Export -->
+      <aside class="sidebar-column">
+        <!-- Step 1: Preset -->
+        <div class="panel">
+          <div class="panel-header">
+            <h3>1. Document Preset</h3>
+          </div>
+          <div class="field">
+            <label for="presetSelect" class="sr-only">Select country or document preset</label>
+            <select id="presetSelect" class="select-input">
+              <!-- Populated by presets.js -->
+            </select>
+          </div>
+          <p id="presetNote" class="field-note"></p>
+
+          <!-- Custom size fields -->
+          <div id="customFields" class="custom-fields" hidden>
+            <div class="custom-grid">
+              <div class="field">
+                <label for="customWidth">Width</label>
+                <input type="number" id="customWidth" class="text-input" min="1" step="any" value="35" />
+              </div>
+              <div class="field">
+                <label for="customHeight">Height</label>
+                <input type="number" id="customHeight" class="text-input" min="1" step="any" value="45" />
+              </div>
+              <div class="field">
+                <label for="customUnit">Unit</label>
+                <select id="customUnit" class="select-input">
+                  <option value="mm">mm</option>
+                  <option value="in">in</option>
+                  <option value="px">px</option>
+                </select>
+              </div>
+            </div>
+            <div class="custom-dpi-row" id="customDpiRow">
+              <label for="customDpi">Resolution (DPI)</label>
+              <input type="number" id="customDpi" class="text-input dpi-input" min="72" max="1200" step="1" value="300" />
+            </div>
+            <p class="field-note" id="customComputedLabel"></p>
+          </div>
+        </div>
+
+        <!-- Step 2: Output & KB limit -->
+        <div class="panel">
+          <div class="panel-header">
+            <h3>2. Format &amp; File Size</h3>
+          </div>
+
+          <div class="field">
+            <label for="formatSelect">Output format</label>
+            <select id="formatSelect" class="select-input">
+              <option value="image/jpeg">JPG (recommended for portals)</option>
+              <option value="image/webp">WebP (smaller file size)</option>
+              <option value="image/png">PNG (lossless)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <div class="control-label">
+              <label for="maxKbInput">Max file size (KB)</label>
+              <label class="inline-check">
+                <input type="checkbox" id="enableMaxKb" checked />
+                <span>Limit</span>
+              </label>
+            </div>
+            <div class="kb-input-wrap">
+              <input type="number" id="maxKbInput" class="text-input" min="10" max="5000" step="1" value="240" />
+              <span class="input-suffix">KB</span>
+            </div>
+            <p id="kbHint" class="field-note">Automatically finds the highest quality under this limit.</p>
+          </div>
+
+          <div class="field" id="qualityField">
+            <div class="control-label">
+              <label for="qualityRange">Target quality (when no limit)</label>
+              <span id="qualityValue" class="control-val">92%</span>
+            </div>
+            <input type="range" id="qualityRange" min="0.2" max="1" step="0.01" value="0.92" />
+          </div>
+        </div>
+
+        <!-- Step 3: Live Preview & Download -->
+        <div class="panel export-panel">
+          <div class="panel-header">
+            <h3>3. Export</h3>
+          </div>
+
+          <div class="output-summary" id="outputSummary">
+            <div class="preview-thumb-wrap">
+              <canvas id="previewCanvas" width="120" height="120" aria-label="Final output preview"></canvas>
+              <span id="previewPlaceholder" class="preview-placeholder">Preview</span>
+            </div>
+            <dl class="metrics-list">
+              <div>
+                <dt>Dimensions</dt>
+                <dd id="metricDims">—</dd>
+              </div>
+              <div>
+                <dt>File size</dt>
+                <dd id="metricSize">—</dd>
+              </div>
+              <div>
+                <dt>Quality</dt>
+                <dd id="metricQuality">—</dd>
+              </div>
+              <div>
+                <dt>Status</dt>
+                <dd id="metricStatus" class="status-neutral">Waiting for photo</dd>
+              </div>
+            </dl>
+          </div>
+
+          <button type="button" id="downloadBtn" class="btn-primary btn-download" disabled>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Download Photo</span>
+          </button>
+          <p id="downloadNote" class="field-note center-note">Output is saved directly from your browser.</p>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>PP Photo Resizer · Local browser processing · No uploads, no tracking.</p>
+      <div class="footer-links">
+        <button type="button" class="footer-link" data-modal="guide">Usage Guide</button>
+        <button type="button" class="footer-link" data-modal="privacy">Privacy Notice</button>
+        <button type="button" class="footer-link" data-modal="terms">Terms</button>
+        <button type="button" class="footer-link" data-modal="contact">Contact</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Accessible Modal Dialog -->
+  <div id="modalBackdrop" class="modal-backdrop" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-header">
+        <h2 id="modalTitle">Info</h2>
+        <button type="button" id="modalCloseBtn" class="icon-btn" aria-label="Close dialog">&times;</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="presets.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

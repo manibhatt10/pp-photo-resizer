@@ -1,0 +1,835 @@
+(() => {
+  "use strict";
+
+  const PRESETS = window.PP_PRESETS || [];
+  const MAX_CANVAS_DISPLAY_W = 460;
+  const MAX_CANVAS_DISPLAY_H = 440;
+
+  const MODAL_CONTENT = {
+    guide: {
+      title: "Passport & Visa Photo Guide",
+      html: `
+        <h4>Before you upload</h4>
+        <ul>
+          <li>Face the camera directly with a neutral expression and both eyes open.</li>
+          <li>Use a plain, evenly lit light background (white or off-white) with no shadows across your face or behind your head.</li>
+          <li>Remove hats, sunglasses, and heavy reflections on glasses (most countries prohibit glasses entirely).</li>
+        </ul>
+        <h4>Using the framing guide</h4>
+        <ul>
+          <li>Drag your photo so your head sits inside the dashed oval and your eyes fall inside the horizontal eye-line band.</li>
+          <li>Use the <strong>Straighten</strong> slider if your shoulders or eyes are slightly tilted.</li>
+          <li>Adjust <strong>Brightness</strong> and <strong>Contrast</strong> gently—avoid heavy edits that alter skin tone or facial features.</li>
+        </ul>
+        <h4>Double-check official rules</h4>
+        <p>Requirements can vary by embassy, portal, and application type. Always verify the exact pixel size, background color, and KB limit listed on the official government application page before submitting.</p>
+      `
+    },
+    privacy: {
+      title: "Privacy Notice",
+      html: `
+        <h4>100% local processing</h4>
+        <p>PP Photo Resizer runs entirely inside your web browser using the HTML5 Canvas API. Your photos are <strong>never uploaded</strong>, transmitted, or stored on any server.</p>
+        <h4>No tracking or accounts</h4>
+        <ul>
+          <li>No account or sign-up is required.</li>
+          <li>We do not set advertising cookies or send your images or settings to third-party services.</li>
+          <li>Closing or refreshing this tab clears your photo from browser memory immediately.</li>
+        </ul>
+        <h4>Downloaded files</h4>
+        <p>When you click <strong>Download Photo</strong>, the processed image is generated locally and saved directly to your device's Downloads folder.</p>
+      `
+    },
+    terms: {
+      title: "Terms of Use",
+      html: `
+        <h4>Purpose</h4>
+        <p>PP Photo Resizer is provided as a free utility to help you crop, resize, and compress passport, visa, and ID photos.</p>
+        <h4>Accuracy &amp; responsibility</h4>
+        <p>Preset dimensions and KB limits reflect commonly published standards, but official requirements may change without notice. You are responsible for verifying that your final photo meets the rules of the issuing authority or portal before submission.</p>
+        <h4>No warranty</h4>
+        <p>This tool is provided “as is” without warranties of any kind. We are not responsible for rejected applications, fees, or delays resulting from photo compliance issues.</p>
+      `
+    },
+    contact: {
+      title: "Contact",
+      html: `
+        <p>Found a preset that needs updating, or have feedback about PP Photo Resizer?</p>
+        <p><strong>Before publishing:</strong> replace this placeholder with your real support email or contact link (for example, <code>support@yourdomain.com</code>).</p>
+        <p>Please do <strong>not</strong> email personal ID photos or passport scans.</p>
+      `
+    }
+  };
+
+  // DOM Elements
+  const els = {
+    presetSelect: document.getElementById("presetSelect"),
+    presetNote: document.getElementById("presetNote"),
+    customFields: document.getElementById("customFields"),
+    customWidth: document.getElementById("customWidth"),
+    customHeight: document.getElementById("customHeight"),
+    customUnit: document.getElementById("customUnit"),
+    customDpiRow: document.getElementById("customDpiRow"),
+    customDpi: document.getElementById("customDpi"),
+    customComputedLabel: document.getElementById("customComputedLabel"),
+
+    stagePresetLabel: document.getElementById("stagePresetLabel"),
+    stageDimsLabel: document.getElementById("stageDimsLabel"),
+    toggleGuide: document.getElementById("toggleGuide"),
+    changePhotoBtn: document.getElementById("changePhotoBtn"),
+
+    dropzone: document.getElementById("dropzone"),
+    fileInput: document.getElementById("fileInput"),
+    editorContainer: document.getElementById("editorContainer"),
+    cropCanvas: document.getElementById("cropCanvas"),
+    guideOverlay: document.getElementById("guideOverlay"),
+    stageFooter: document.getElementById("stageFooter"),
+    errorBanner: document.getElementById("errorBanner"),
+
+    rotateLeftBtn: document.getElementById("rotateLeftBtn"),
+    rotateRightBtn: document.getElementById("rotateRightBtn"),
+    flipHBtn: document.getElementById("flipHBtn"),
+    centerBtn: document.getElementById("centerBtn"),
+    resetBtn: document.getElementById("resetBtn"),
+
+    zoomRange: document.getElementById("zoomRange"),
+    zoomValue: document.getElementById("zoomValue"),
+    straightenRange: document.getElementById("straightenRange"),
+    straightenValue: document.getElementById("straightenValue"),
+    brightnessRange: document.getElementById("brightnessRange"),
+    brightnessValue: document.getElementById("brightnessValue"),
+    contrastRange: document.getElementById("contrastRange"),
+    contrastValue: document.getElementById("contrastValue"),
+
+    formatSelect: document.getElementById("formatSelect"),
+    enableMaxKb: document.getElementById("enableMaxKb"),
+    maxKbInput: document.getElementById("maxKbInput"),
+    kbHint: document.getElementById("kbHint"),
+    qualityField: document.getElementById("qualityField"),
+    qualityRange: document.getElementById("qualityRange"),
+    qualityValue: document.getElementById("qualityValue"),
+
+    previewCanvas: document.getElementById("previewCanvas"),
+    previewPlaceholder: document.getElementById("previewPlaceholder"),
+    metricDims: document.getElementById("metricDims"),
+    metricSize: document.getElementById("metricSize"),
+    metricQuality: document.getElementById("metricQuality"),
+    metricStatus: document.getElementById("metricStatus"),
+    downloadBtn: document.getElementById("downloadBtn"),
+    downloadNote: document.getElementById("downloadNote"),
+
+    modalBackdrop: document.getElementById("modalBackdrop"),
+    modalTitle: document.getElementById("modalTitle"),
+    modalBody: document.getElementById("modalBody"),
+    modalCloseBtn: document.getElementById("modalCloseBtn")
+  };
+
+  // App State
+  const state = {
+    image: null,
+    fileName: "photo",
+    presetId: PRESETS[0]?.id || "us-passport",
+    targetW: 600,
+    targetH: 600,
+    // Transform state (offsets stored in normalized target-frame units so preset resize preserves center nicely)
+    zoom: 1,
+    offsetX: 0, // fraction of targetW from center
+    offsetY: 0, // fraction of targetH from center
+    rotate90: 0, // 0, 90, 180, 270
+    straighten: 0, // -15..15 deg
+    flipH: false,
+    brightness: 0, // -40..40
+    contrast: 0, // -40..40
+    // Export cache
+    exportBlob: null,
+    exportQuality: null,
+    exportTimer: null,
+    exportToken: 0,
+    // Drag state
+    isDragging: false,
+    lastPointerX: 0,
+    lastPointerY: 0
+  };
+
+  const cropCtx = els.cropCanvas.getContext("2d");
+  const previewCtx = els.previewCanvas.getContext("2d");
+
+  function getActivePreset() {
+    return PRESETS.find((p) => p.id === state.presetId) || PRESETS[0];
+  }
+
+  function clamp(num, min, max) {
+    return Math.min(Math.max(num, min), max);
+  }
+
+  function showError(msg) {
+    if (!msg) {
+      els.errorBanner.hidden = true;
+      els.errorBanner.textContent = "";
+      return;
+    }
+    els.errorBanner.textContent = msg;
+    els.errorBanner.hidden = false;
+  }
+
+  function populatePresets() {
+    els.presetSelect.innerHTML = "";
+    PRESETS.forEach((p) => {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = p.label;
+      els.presetSelect.appendChild(opt);
+    });
+    els.presetSelect.value = state.presetId;
+  }
+
+  function computeCustomPixels() {
+    const rawW = parseFloat(els.customWidth.value) || 35;
+    const rawH = parseFloat(els.customHeight.value) || 45;
+    const unit = els.customUnit.value;
+    const dpi = clamp(parseFloat(els.customDpi.value) || 300, 72, 1200);
+
+    els.customDpiRow.hidden = unit === "px";
+
+    let wPx, hPx;
+    if (unit === "mm") {
+      wPx = Math.round((rawW / 25.4) * dpi);
+      hPx = Math.round((rawH / 25.4) * dpi);
+    } else if (unit === "in") {
+      wPx = Math.round(rawW * dpi);
+      hPx = Math.round(rawH * dpi);
+    } else {
+      wPx = Math.round(rawW);
+      hPx = Math.round(rawH);
+    }
+
+    wPx = clamp(wPx, 100, 4000);
+    hPx = clamp(hPx, 100, 4000);
+    const label = unit === "px" ? `${wPx} × ${hPx} px` : `${rawW} × ${rawH} ${unit} @ ${dpi} DPI`;
+    els.customComputedLabel.textContent = `Output: ${wPx} × ${hPx} px (${label})`;
+    return { w: wPx, h: hPx, physical: label };
+  }
+
+  function applyPreset(applyExportDefaults = true) {
+    const preset = getActivePreset();
+    const isCustom = preset.id === "custom";
+    els.customFields.hidden = !isCustom;
+    els.presetNote.textContent = preset.note;
+
+    if (isCustom) {
+      const custom = computeCustomPixels();
+      state.targetW = custom.w;
+      state.targetH = custom.h;
+      els.stagePresetLabel.textContent = "Custom Size";
+      els.stageDimsLabel.textContent = `${state.targetW} × ${state.targetH} px · ${custom.physical}`;
+    } else {
+      state.targetW = preset.width;
+      state.targetH = preset.height;
+      els.stagePresetLabel.textContent = preset.label.replace(/\s*\([^)]*\)\s*$/, "");
+      els.stageDimsLabel.textContent = `${state.targetW} × ${state.targetH} px · ${preset.physical}`;
+    }
+
+    if (applyExportDefaults && !isCustom) {
+      if (preset.maxKb) {
+        els.enableMaxKb.checked = true;
+        els.maxKbInput.value = String(preset.maxKb);
+      }
+      if (preset.format) {
+        els.formatSelect.value = preset.format;
+      }
+    }
+
+    updateFormatUi();
+    renderGuideOverlay();
+    resizeDisplayCanvas();
+    renderEditor();
+    scheduleExport();
+  }
+
+  function updateFormatUi() {
+    const fmt = els.formatSelect.value;
+    const isPng = fmt === "image/png";
+    const useLimit = els.enableMaxKb.checked;
+
+    els.maxKbInput.disabled = !useLimit;
+    els.qualityField.hidden = isPng || useLimit;
+
+    if (isPng) {
+      els.kbHint.textContent = useLimit
+        ? "PNG is lossless and cannot be compressed by quality. Switch to JPG or WebP if the file exceeds the KB limit."
+        : "Lossless PNG keeps crisp edges but produces larger files than JPG.";
+    } else if (useLimit) {
+      els.kbHint.textContent = "Automatically finds the highest quality that fits under this KB limit.";
+    } else {
+      els.kbHint.textContent = "File-size limit off. Use the quality slider below.";
+    }
+  }
+
+  function renderGuideOverlay() {
+    const preset = getActivePreset();
+    const g = preset.guide || { headTop: 0.1, chinBottom: 0.78, eyeMin: 0.32, eyeMax: 0.46 };
+
+    const headCenterY = (g.headTop + g.chinBottom) / 2;
+    const headRy = (g.chinBottom - g.headTop) / 2;
+    const aspect = state.targetW / state.targetH;
+    const headRx = Math.min(0.32, headRy * 0.72 / Math.max(aspect, 0.5));
+    const eyeMidY = (g.eyeMin + g.eyeMax) / 2;
+
+    const toPct = (v) => `${(v * 100).toFixed(2)}%`;
+
+    els.guideOverlay.innerHTML = `
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%">
+        <!-- Subtle eye band -->
+        <rect x="0" y="${(g.eyeMin * 100).toFixed(2)}" width="100" height="${((g.eyeMax - g.eyeMin) * 100).toFixed(2)}"
+              fill="rgba(15, 76, 129, 0.12)" stroke="rgba(15, 76, 129, 0.45)" stroke-width="0.35" stroke-dasharray="2 1.5"/>
+        <!-- Center vertical guide -->
+        <line x1="50" y1="0" x2="50" y2="100" stroke="rgba(255,255,255,0.65)" stroke-width="0.35" stroke-dasharray="2 2"/>
+        <!-- Crown & chin ticks -->
+        <line x1="16" y1="${(g.headTop * 100).toFixed(2)}" x2="84" y2="${(g.headTop * 100).toFixed(2)}"
+              stroke="#0f4c81" stroke-width="0.55" stroke-dasharray="2.5 1.5"/>
+        <line x1="16" y1="${(g.chinBottom * 100).toFixed(2)}" x2="84" y2="${(g.chinBottom * 100).toFixed(2)}"
+              stroke="#0f4c81" stroke-width="0.55" stroke-dasharray="2.5 1.5"/>
+        <!-- Eye midpoint -->
+        <line x1="22" y1="${(eyeMidY * 100).toFixed(2)}" x2="78" y2="${(eyeMidY * 100).toFixed(2)}"
+              stroke="rgba(15, 76, 129, 0.75)" stroke-width="0.35"/>
+      </svg>
+      <div style="
+        position:absolute;
+        left:50%;
+        top:${toPct(headCenterY)};
+        width:${toPct(headRx * 2)};
+        height:${toPct(headRy * 2)};
+        transform:translate(-50%,-50%);
+        border:1.5px dashed rgba(255,255,255,0.92);
+        box-shadow:0 0 0 1px rgba(15,76,129,0.55);
+        border-radius:50% 50% 48% 48% / 46% 46% 54% 54%;
+      "></div>
+      <span style="position:absolute;left:6px;top:${toPct(g.headTop)};transform:translateY(-115%);font-size:10px;font-weight:700;color:#fff;background:rgba(15,76,129,0.82);padding:1px 5px;border-radius:3px;">Crown</span>
+      <span style="position:absolute;right:6px;top:${toPct(eyeMidY)};transform:translateY(-50%);font-size:10px;font-weight:700;color:#fff;background:rgba(15,76,129,0.82);padding:1px 5px;border-radius:3px;">Eyes</span>
+      <span style="position:absolute;left:6px;top:${toPct(g.chinBottom)};transform:translateY(15%);font-size:10px;font-weight:700;color:#fff;background:rgba(15,76,129,0.82);padding:1px 5px;border-radius:3px;">Chin</span>
+    `;
+  }
+
+  function resizeDisplayCanvas() {
+    const aspect = state.targetW / state.targetH;
+    let dw = MAX_CANVAS_DISPLAY_W;
+    let dh = dw / aspect;
+
+    if (dh > MAX_CANVAS_DISPLAY_H) {
+      dh = MAX_CANVAS_DISPLAY_H;
+      dw = dh * aspect;
+    }
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    els.cropCanvas.style.width = `${Math.round(dw)}px`;
+    els.cropCanvas.style.height = `${Math.round(dh)}px`;
+    els.cropCanvas.width = Math.round(dw * dpr);
+    els.cropCanvas.height = Math.round(dh * dpr);
+  }
+
+  /**
+   * Core WYSIWYG renderer shared by both interactive crop canvas and final export canvas.
+   */
+  function drawPhotoToContext(ctx, outW, outH) {
+    ctx.save();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, outW, outH);
+
+    if (!state.image) {
+      ctx.restore();
+      return;
+    }
+
+    const imgW = state.image.naturalWidth;
+    const imgH = state.image.naturalHeight;
+    const swapped = state.rotate90 % 180 !== 0;
+    const effW = swapped ? imgH : imgW;
+    const effH = swapped ? imgW : imgH;
+
+    // Base scale covers target frame cleanly
+    const baseScale = Math.max(outW / effW, outH / effH);
+    const totalScale = baseScale * state.zoom;
+
+    const filterParts = [];
+    if (state.brightness !== 0) {
+      filterParts.push(`brightness(${100 + state.brightness}%)`);
+    }
+    if (state.contrast !== 0) {
+      filterParts.push(`contrast(${100 + state.contrast}%)`);
+    }
+    ctx.filter = filterParts.length ? filterParts.join(" ") : "none";
+
+    ctx.translate(outW / 2 + state.offsetX * outW, outH / 2 + state.offsetY * outH);
+    ctx.rotate(((state.rotate90 + state.straighten) * Math.PI) / 180);
+    if (state.flipH) {
+      ctx.scale(-1, 1);
+    }
+    ctx.scale(totalScale, totalScale);
+    ctx.drawImage(state.image, -imgW / 2, -imgH / 2, imgW, imgH);
+
+    ctx.restore();
+  }
+
+  function renderEditor() {
+    if (!state.image) return;
+    drawPhotoToContext(cropCtx, els.cropCanvas.width, els.cropCanvas.height);
+  }
+
+  function setControlsEnabled(enabled) {
+    els.zoomRange.disabled = !enabled;
+    els.straightenRange.disabled = !enabled;
+    els.brightnessRange.disabled = !enabled;
+    els.contrastRange.disabled = !enabled;
+    els.downloadBtn.disabled = !enabled;
+    els.changePhotoBtn.hidden = !enabled;
+    els.dropzone.hidden = enabled;
+    els.editorContainer.hidden = !enabled;
+    els.stageFooter.hidden = !enabled;
+    els.previewPlaceholder.hidden = enabled;
+  }
+
+  function syncSlidersFromState() {
+    els.zoomRange.value = String(state.zoom);
+    els.zoomValue.textContent = `${Math.round(state.zoom * 100)}%`;
+
+    els.straightenRange.value = String(state.straighten);
+    els.straightenValue.textContent = `${state.straighten.toFixed(1)}°`;
+
+    els.brightnessRange.value = String(state.brightness);
+    els.brightnessValue.textContent = state.brightness > 0 ? `+${state.brightness}` : String(state.brightness);
+
+    els.contrastRange.value = String(state.contrast);
+    els.contrastValue.textContent = state.contrast > 0 ? `+${state.contrast}` : String(state.contrast);
+
+    els.flipHBtn.classList.toggle("active", state.flipH);
+  }
+
+  function centerFit() {
+    state.zoom = 1;
+    state.offsetX = 0;
+    state.offsetY = 0;
+    syncSlidersFromState();
+    renderEditor();
+    scheduleExport();
+  }
+
+  function resetAll() {
+    state.zoom = 1;
+    state.offsetX = 0;
+    state.offsetY = 0;
+    state.rotate90 = 0;
+    state.straighten = 0;
+    state.flipH = false;
+    state.brightness = 0;
+    state.contrast = 0;
+    syncSlidersFromState();
+    renderEditor();
+    scheduleExport();
+  }
+
+  function loadImageFile(file) {
+    showError("");
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showError("Please choose a valid image file (JPG, PNG, or WebP).");
+      return;
+    }
+
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      if (img.naturalWidth < 100 || img.naturalHeight < 100) {
+        showError("This image is too small (minimum 100 × 100 px). Please choose a higher-resolution photo.");
+        return;
+      }
+      state.image = img;
+      state.fileName = file.name.replace(/\.[^.]+$/, "") || "photo";
+      resetAll();
+      setControlsEnabled(true);
+      resizeDisplayCanvas();
+      renderEditor();
+      scheduleExport(true);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      showError("Could not read this image. Please try another JPG, PNG, or WebP file.");
+    };
+    img.src = url;
+  }
+
+  // Export & Target KB Engine
+  function canvasToBlob(canvas, mime, quality) {
+    return new Promise((resolve) => {
+      canvas.toBlob((blob) => resolve(blob), mime, quality);
+    });
+  }
+
+  function scheduleExport(immediate = false) {
+    if (state.exportTimer) clearTimeout(state.exportTimer);
+    if (!state.image) return;
+
+    if (immediate) {
+      runExport();
+    } else {
+      state.exportTimer = setTimeout(runExport, 140);
+    }
+  }
+
+  async function runExport() {
+    if (!state.image) return;
+    const token = ++state.exportToken;
+
+    const outW = state.targetW;
+    const outH = state.targetH;
+    const offscreen = document.createElement("canvas");
+    offscreen.width = outW;
+    offscreen.height = outH;
+    const offCtx = offscreen.getContext("2d");
+    drawPhotoToContext(offCtx, outW, outH);
+
+    // Update live preview thumbnail
+    const thumbMaxW = 92;
+    const thumbMaxH = 108;
+    const scale = Math.min(thumbMaxW / outW, thumbMaxH / outH);
+    els.previewCanvas.width = Math.max(1, Math.round(outW * scale));
+    els.previewCanvas.height = Math.max(1, Math.round(outH * scale));
+    previewCtx.clearRect(0, 0, els.previewCanvas.width, els.previewCanvas.height);
+    previewCtx.drawImage(offscreen, 0, 0, els.previewCanvas.width, els.previewCanvas.height);
+
+    const mime = els.formatSelect.value;
+    const isPng = mime === "image/png";
+    const useLimit = els.enableMaxKb.checked;
+    const maxKb = Math.max(10, parseFloat(els.maxKbInput.value) || 240);
+    const maxBytes = maxKb * 1024;
+
+    let chosenBlob = null;
+    let chosenQuality = null;
+
+    if (isPng) {
+      chosenBlob = await canvasToBlob(offscreen, mime);
+      chosenQuality = null;
+    } else if (!useLimit) {
+      const q = parseFloat(els.qualityRange.value) || 0.92;
+      chosenBlob = await canvasToBlob(offscreen, mime, q);
+      chosenQuality = q;
+    } else {
+      // Binary search highest quality <= maxBytes
+      let low = 0.08;
+      let high = 0.98;
+      let bestBlob = null;
+      let bestQ = low;
+
+      // Fast check at high quality first
+      const highBlob = await canvasToBlob(offscreen, mime, high);
+      if (highBlob && highBlob.size <= maxBytes) {
+        bestBlob = highBlob;
+        bestQ = high;
+      } else {
+        for (let i = 0; i < 8; i++) {
+          const mid = (low + high) / 2;
+          const blob = await canvasToBlob(offscreen, mime, mid);
+          if (token !== state.exportToken) return;
+          if (!blob) break;
+          if (blob.size <= maxBytes) {
+            bestBlob = blob;
+            bestQ = mid;
+            low = mid;
+          } else {
+            high = mid;
+          }
+        }
+        if (!bestBlob) {
+          bestBlob = await canvasToBlob(offscreen, mime, 0.08);
+          bestQ = 0.08;
+        }
+      }
+      chosenBlob = bestBlob;
+      chosenQuality = bestQ;
+    }
+
+    if (token !== state.exportToken || !chosenBlob) return;
+
+    state.exportBlob = chosenBlob;
+    state.exportQuality = chosenQuality;
+
+    const kb = chosenBlob.size / 1024;
+    const extLabel = mime === "image/jpeg" ? "JPG" : mime === "image/webp" ? "WebP" : "PNG";
+    els.metricDims.textContent = `${outW} × ${outH} px`;
+    els.metricSize.textContent = `${kb.toFixed(1)} KB (${extLabel})`;
+    els.metricQuality.textContent = chosenQuality == null ? "Lossless" : `${Math.round(chosenQuality * 100)}%`;
+
+    if (useLimit && chosenBlob.size > maxBytes) {
+      els.metricStatus.textContent = isPng
+        ? `Over ${maxKb} KB (use JPG/WebP)`
+        : `Over ${maxKb} KB`;
+      els.metricStatus.className = "status-warn";
+    } else if (useLimit) {
+      els.metricStatus.textContent = `Under ${maxKb} KB ✓`;
+      els.metricStatus.className = "status-ok";
+    } else {
+      els.metricStatus.textContent = "Ready";
+      els.metricStatus.className = "status-ok";
+    }
+  }
+
+  function downloadResult() {
+    if (!state.exportBlob) return;
+    const mime = els.formatSelect.value;
+    const ext = mime === "image/jpeg" ? "jpg" : mime === "image/webp" ? "webp" : "png";
+    const presetSlug = state.presetId.replace(/[^a-z0-9-]+/gi, "-");
+    const filename = `pp-photo-${presetSlug}-${state.targetW}x${state.targetH}.${ext}`;
+
+    const url = URL.createObjectURL(state.exportBlob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    els.downloadNote.textContent = `Saved ${filename}`;
+  }
+
+  // Modal handling
+  function openModal(key) {
+    const content = MODAL_CONTENT[key];
+    if (!content) return;
+    els.modalTitle.textContent = content.title;
+    els.modalBody.innerHTML = content.html;
+    els.modalBackdrop.hidden = false;
+    els.modalCloseBtn.focus();
+  }
+
+  function closeModal() {
+    els.modalBackdrop.hidden = true;
+  }
+
+  // Event Binding
+  function bindEvents() {
+    // Presets
+    els.presetSelect.addEventListener("change", () => {
+      state.presetId = els.presetSelect.value;
+      applyPreset(true);
+    });
+
+    [els.customWidth, els.customHeight, els.customUnit, els.customDpi].forEach((el) => {
+      el.addEventListener("input", () => {
+        if (state.presetId === "custom") applyPreset(false);
+      });
+    });
+
+    // Guide toggle
+    els.toggleGuide.addEventListener("change", () => {
+      els.guideOverlay.classList.toggle("hidden", !els.toggleGuide.checked);
+    });
+
+    // File upload
+    els.dropzone.addEventListener("click", () => els.fileInput.click());
+    els.dropzone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        els.fileInput.click();
+      }
+    });
+    els.changePhotoBtn.addEventListener("click", () => els.fileInput.click());
+    els.fileInput.addEventListener("change", (e) => {
+      if (e.target.files?.[0]) loadImageFile(e.target.files[0]);
+      e.target.value = "";
+    });
+
+    // Drag & drop
+    ["dragenter", "dragover"].forEach((evt) => {
+      els.dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        els.dropzone.classList.add("drag-active");
+      });
+    });
+    ["dragleave", "drop"].forEach((evt) => {
+      els.dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        els.dropzone.classList.remove("drag-active");
+      });
+    });
+    els.dropzone.addEventListener("drop", (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (file) loadImageFile(file);
+    });
+
+    // Allow dropping on whole editor container to replace photo
+    els.editorContainer.addEventListener("dragover", (e) => e.preventDefault());
+    els.editorContainer.addEventListener("drop", (e) => {
+      e.preventDefault();
+      const file = e.dataTransfer?.files?.[0];
+      if (file) loadImageFile(file);
+    });
+
+    // Clipboard paste
+    window.addEventListener("paste", (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith("image/")) {
+          loadImageFile(item.getAsFile());
+          break;
+        }
+      }
+    });
+
+    // Canvas panning (pointer events)
+    els.cropCanvas.addEventListener("pointerdown", (e) => {
+      if (!state.image) return;
+      state.isDragging = true;
+      state.lastPointerX = e.clientX;
+      state.lastPointerY = e.clientY;
+      els.cropCanvas.setPointerCapture(e.pointerId);
+      els.cropCanvas.focus();
+    });
+
+    els.cropCanvas.addEventListener("pointermove", (e) => {
+      if (!state.isDragging || !state.image) return;
+      const rect = els.cropCanvas.getBoundingClientRect();
+      const dx = e.clientX - state.lastPointerX;
+      const dy = e.clientY - state.lastPointerY;
+      state.lastPointerX = e.clientX;
+      state.lastPointerY = e.clientY;
+
+      state.offsetX += dx / rect.width;
+      state.offsetY += dy / rect.height;
+      renderEditor();
+    });
+
+    const endDrag = () => {
+      if (!state.isDragging) return;
+      state.isDragging = false;
+      scheduleExport();
+    };
+    els.cropCanvas.addEventListener("pointerup", endDrag);
+    els.cropCanvas.addEventListener("pointercancel", endDrag);
+
+    // Wheel zoom
+    els.cropCanvas.addEventListener(
+      "wheel",
+      (e) => {
+        if (!state.image) return;
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.08 : -0.08;
+        state.zoom = clamp(state.zoom + delta, 1, 4);
+        syncSlidersFromState();
+        renderEditor();
+        scheduleExport();
+      },
+      { passive: false }
+    );
+
+    // Keyboard nudge
+    els.cropCanvas.addEventListener("keydown", (e) => {
+      if (!state.image) return;
+      const step = e.shiftKey ? 0.03 : 0.008;
+      let handled = true;
+      if (e.key === "ArrowLeft") state.offsetX -= step;
+      else if (e.key === "ArrowRight") state.offsetX += step;
+      else if (e.key === "ArrowUp") state.offsetY -= step;
+      else if (e.key === "ArrowDown") state.offsetY += step;
+      else if (e.key === "+" || e.key === "=") {
+        state.zoom = clamp(state.zoom + 0.08, 1, 4);
+        syncSlidersFromState();
+      } else if (e.key === "-") {
+        state.zoom = clamp(state.zoom - 0.08, 1, 4);
+        syncSlidersFromState();
+      } else if (e.key.toLowerCase() === "r") {
+        resetAll();
+        return;
+      } else {
+        handled = false;
+      }
+      if (handled) {
+        e.preventDefault();
+        renderEditor();
+        scheduleExport();
+      }
+    });
+
+    // Quick transform buttons
+    els.rotateLeftBtn.addEventListener("click", () => {
+      state.rotate90 = (state.rotate90 + 270) % 360;
+      renderEditor();
+      scheduleExport();
+    });
+    els.rotateRightBtn.addEventListener("click", () => {
+      state.rotate90 = (state.rotate90 + 90) % 360;
+      renderEditor();
+      scheduleExport();
+    });
+    els.flipHBtn.addEventListener("click", () => {
+      state.flipH = !state.flipH;
+      syncSlidersFromState();
+      renderEditor();
+      scheduleExport();
+    });
+    els.centerBtn.addEventListener("click", centerFit);
+    els.resetBtn.addEventListener("click", resetAll);
+
+    // Sliders
+    els.zoomRange.addEventListener("input", () => {
+      state.zoom = parseFloat(els.zoomRange.value);
+      els.zoomValue.textContent = `${Math.round(state.zoom * 100)}%`;
+      renderEditor();
+      scheduleExport();
+    });
+    els.straightenRange.addEventListener("input", () => {
+      state.straighten = parseFloat(els.straightenRange.value);
+      els.straightenValue.textContent = `${state.straighten.toFixed(1)}°`;
+      renderEditor();
+      scheduleExport();
+    });
+    els.brightnessRange.addEventListener("input", () => {
+      state.brightness = parseInt(els.brightnessRange.value, 10);
+      els.brightnessValue.textContent = state.brightness > 0 ? `+${state.brightness}` : String(state.brightness);
+      renderEditor();
+      scheduleExport();
+    });
+    els.contrastRange.addEventListener("input", () => {
+      state.contrast = parseInt(els.contrastRange.value, 10);
+      els.contrastValue.textContent = state.contrast > 0 ? `+${state.contrast}` : String(state.contrast);
+      renderEditor();
+      scheduleExport();
+    });
+
+    // Output controls
+    els.formatSelect.addEventListener("change", () => {
+      updateFormatUi();
+      scheduleExport(true);
+    });
+    els.enableMaxKb.addEventListener("change", () => {
+      updateFormatUi();
+      scheduleExport(true);
+    });
+    els.maxKbInput.addEventListener("input", () => scheduleExport());
+    els.qualityRange.addEventListener("input", () => {
+      els.qualityValue.textContent = `${Math.round(parseFloat(els.qualityRange.value) * 100)}%`;
+      scheduleExport();
+    });
+
+    els.downloadBtn.addEventListener("click", downloadResult);
+
+    // Modals
+    document.querySelectorAll("[data-modal]").forEach((btn) => {
+      btn.addEventListener("click", () => openModal(btn.dataset.modal));
+    });
+    els.modalCloseBtn.addEventListener("click", closeModal);
+    els.modalBackdrop.addEventListener("click", (e) => {
+      if (e.target === els.modalBackdrop) closeModal();
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !els.modalBackdrop.hidden) closeModal();
+    });
+  }
+
+  // Init
+  populatePresets();
+  setControlsEnabled(false);
+  applyPreset(true);
+  bindEvents();
+})();
