@@ -174,10 +174,63 @@
             <h3>1. Document Preset</h3>
           </div>
           <div class="field">
-            <label for="presetSelect" class="sr-only">Select country or document preset</label>
-            <select id="presetSelect" class="select-input">
-              <!-- Populated by presets.js -->
-            </select>
+            <span id="presetLabel" class="sr-only">Select country or document preset</span>
+            <div class="combobox" id="presetCombobox">
+              <button
+                type="button"
+                id="presetTrigger"
+                class="combobox-trigger"
+                role="combobox"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+                aria-controls="presetListbox"
+                aria-labelledby="presetLabel presetTriggerTitle"
+              >
+                <span class="combobox-trigger-text">
+                  <span id="presetTriggerTitle" class="combobox-trigger-title">US Passport / Visa (2 × 2 in)</span>
+                  <span id="presetTriggerDims" class="combobox-trigger-dims">600 × 600 px · 2 × 2 in (51 × 51 mm)</span>
+                </span>
+                <svg class="combobox-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+
+              <div id="presetDropdown" class="combobox-dropdown" hidden>
+                <div class="combobox-search-wrap">
+                  <svg class="combobox-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                  <input
+                    type="search"
+                    id="presetSearch"
+                    class="combobox-search"
+                    placeholder="Search country, visa, or document (e.g., Japan, China, DV Lottery)..."
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-label="Search document presets"
+                    aria-controls="presetListbox"
+                    aria-autocomplete="list"
+                  />
+                </div>
+                <div id="presetListbox" class="combobox-listbox" role="listbox" aria-label="Document presets"></div>
+                <div class="combobox-footer">
+                  <button
+                    type="button"
+                    id="presetCustomOption"
+                    class="combobox-option combobox-custom-option"
+                    role="option"
+                    data-preset-id="custom"
+                  >
+                    <span class="combobox-opt-main">
+                      <span class="combobox-opt-label">Custom Size...</span>
+                      <span class="combobox-opt-meta">Enter px, mm, or in dimensions</span>
+                    </span>
+                    <span class="combobox-opt-check" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
           <p id="presetNote" class="field-note"></p>
 

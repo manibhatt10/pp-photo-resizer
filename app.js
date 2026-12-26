@@ -71,7 +71,14 @@
 
   // DOM Elements
   const els = {
-    presetSelect: document.getElementById("presetSelect"),
+    presetCombobox: document.getElementById("presetCombobox"),
+    presetTrigger: document.getElementById("presetTrigger"),
+    presetTriggerTitle: document.getElementById("presetTriggerTitle"),
+    presetTriggerDims: document.getElementById("presetTriggerDims"),
+    presetDropdown: document.getElementById("presetDropdown"),
+    presetSearch: document.getElementById("presetSearch"),
+    presetListbox: document.getElementById("presetListbox"),
+    presetCustomOption: document.getElementById("presetCustomOption"),
     presetNote: document.getElementById("presetNote"),
     customFields: document.getElementById("customFields"),
     customWidth: document.getElementById("customWidth"),
@@ -161,7 +168,11 @@
     isPinching: false,
     lastPinchDist: 0,
     lastPinchMidX: 0,
-    lastPinchMidY: 0
+    lastPinchMidY: 0,
+    // Combobox state
+    isPresetOpen: false,
+    activePresetIndex: -1,
+    visibleOptionEls: []
   };
 
   const cropCtx = els.cropCanvas.getContext("2d");
@@ -185,15 +196,178 @@
     els.errorBanner.hidden = false;
   }
 
+  function getPresetPixels(preset) {
+    if (preset.unit === "mm") {
+      return {
+        w: Math.round((preset.width / 25.4) * 300),
+        h: Math.round((preset.height / 25.4) * 300)
+      };
+    }
+    if (preset.unit === "in") {
+      return {
+        w: Math.round(preset.width * 300),
+        h: Math.round(preset.height * 300)
+      };
+    }
+    return {
+      w: Math.round(preset.width),
+      h: Math.round(preset.height)
+    };
+  }
+
+  function updatePresetTrigger() {
+    const preset = getActivePreset();
+    if (preset.id === "custom") {
+      const custom = computeCustomPixels();
+      els.presetTriggerTitle.textContent = "Custom Size...";
+      els.presetTriggerDims.textContent = `${custom.w} × ${custom.h} px · ${custom.physical}`;
+    } else {
+      const px = getPresetPixels(preset);
+      els.presetTriggerTitle.textContent = preset.label;
+      els.presetTriggerDims.textContent = `${px.w} × ${px.h} px · ${preset.physical}`;
+    }
+  }
+
+  function matchesPresetQuery(preset, query) {
+    if (!query) return true;
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    if (preset.label.toLowerCase().includes(q)) return true;
+    if (preset.physical && preset.physical.toLowerCase().includes(q)) return true;
+    if (Array.isArray(preset.keywords)) {
+      return preset.keywords.some((kw) => kw.toLowerCase().includes(q));
+    }
+    return false;
+  }
+
+  function createPresetOptionEl(preset) {
+    const px = getPresetPixels(preset);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "combobox-option";
+    btn.setAttribute("role", "option");
+    btn.dataset.presetId = preset.id;
+    const isSelected = preset.id === state.presetId;
+    btn.setAttribute("aria-selected", String(isSelected));
+    if (isSelected) btn.classList.add("is-selected");
+
+    btn.innerHTML = `
+      <span class="combobox-opt-main">
+        <span class="combobox-opt-label"></span>
+        <span class="combobox-opt-meta">${px.w} × ${px.h} px · max ${preset.maxKb} KB</span>
+      </span>
+      <span class="combobox-opt-check" aria-hidden="true">${isSelected ? "✓" : ""}</span>
+    `;
+    btn.querySelector(".combobox-opt-label").textContent = preset.label;
+    btn.addEventListener("click", () => selectPreset(preset.id));
+    return btn;
+  }
+
+  function renderPresetOptions(query = "") {
+    const q = query.trim();
+    const standardPresets = PRESETS.filter((p) => p.id !== "custom");
+    els.presetListbox.innerHTML = "";
+    const optionEls = [];
+
+    if (!q) {
+      const popular = standardPresets.filter((p) => p.popular);
+      const others = standardPresets.filter((p) => !p.popular);
+
+      if (popular.length) {
+        const g1 = document.createElement("div");
+        g1.className = "combobox-group-label";
+        g1.textContent = "Popular";
+        els.presetListbox.appendChild(g1);
+        popular.forEach((p) => {
+          const el = createPresetOptionEl(p);
+          els.presetListbox.appendChild(el);
+          optionEls.push(el);
+        });
+      }
+
+      if (others.length) {
+        const g2 = document.createElement("div");
+        g2.className = "combobox-group-label";
+        g2.textContent = "More Countries & Forms";
+        els.presetListbox.appendChild(g2);
+        others.forEach((p) => {
+          const el = createPresetOptionEl(p);
+          els.presetListbox.appendChild(el);
+          optionEls.push(el);
+        });
+      }
+    } else {
+      const matches = standardPresets.filter((p) => matchesPresetQuery(p, q));
+      if (matches.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "combobox-empty";
+        empty.textContent = "No matching preset found — use Custom Size below";
+        els.presetListbox.appendChild(empty);
+      } else {
+        matches.forEach((p) => {
+          const el = createPresetOptionEl(p);
+          els.presetListbox.appendChild(el);
+          optionEls.push(el);
+        });
+      }
+    }
+
+    // Update pinned Custom Size option at bottom & include in keyboard navigation
+    const isCustomSelected = state.presetId === "custom";
+    els.presetCustomOption.classList.toggle("is-selected", isCustomSelected);
+    els.presetCustomOption.setAttribute("aria-selected", String(isCustomSelected));
+    els.presetCustomOption.querySelector(".combobox-opt-check").textContent = isCustomSelected ? "✓" : "";
+    optionEls.push(els.presetCustomOption);
+
+    state.visibleOptionEls = optionEls;
+    if (q) {
+      setActiveOptionIndex(0);
+    } else {
+      const selectedIdx = optionEls.findIndex((el) => el.dataset.presetId === state.presetId);
+      setActiveOptionIndex(selectedIdx >= 0 ? selectedIdx : 0);
+    }
+  }
+
+  function setActiveOptionIndex(idx) {
+    const opts = state.visibleOptionEls;
+    opts.forEach((el) => el.classList.remove("is-active"));
+    if (!opts.length) {
+      state.activePresetIndex = -1;
+      return;
+    }
+    const clampedIdx = ((idx % opts.length) + opts.length) % opts.length;
+    state.activePresetIndex = clampedIdx;
+    const activeEl = opts[clampedIdx];
+    activeEl.classList.add("is-active");
+    activeEl.scrollIntoView({ block: "nearest" });
+  }
+
+  function openPresetDropdown() {
+    state.isPresetOpen = true;
+    els.presetDropdown.hidden = false;
+    els.presetTrigger.setAttribute("aria-expanded", "true");
+    els.presetSearch.value = "";
+    renderPresetOptions("");
+    requestAnimationFrame(() => els.presetSearch.focus());
+  }
+
+  function closePresetDropdown(restoreFocus = false) {
+    if (!state.isPresetOpen) return;
+    state.isPresetOpen = false;
+    els.presetDropdown.hidden = true;
+    els.presetTrigger.setAttribute("aria-expanded", "false");
+    if (restoreFocus) els.presetTrigger.focus();
+  }
+
+  function selectPreset(presetId) {
+    state.presetId = presetId;
+    closePresetDropdown(true);
+    applyPreset(true);
+  }
+
   function populatePresets() {
-    els.presetSelect.innerHTML = "";
-    PRESETS.forEach((p) => {
-      const opt = document.createElement("option");
-      opt.value = p.id;
-      opt.textContent = p.label;
-      els.presetSelect.appendChild(opt);
-    });
-    els.presetSelect.value = state.presetId;
+    updatePresetTrigger();
+    renderPresetOptions("");
   }
 
   function computeCustomPixels() {
@@ -236,11 +410,14 @@
       els.stagePresetLabel.textContent = "Custom Size";
       els.stageDimsLabel.textContent = `${state.targetW} × ${state.targetH} px · ${custom.physical}`;
     } else {
-      state.targetW = preset.width;
-      state.targetH = preset.height;
+      const px = getPresetPixels(preset);
+      state.targetW = px.w;
+      state.targetH = px.h;
       els.stagePresetLabel.textContent = preset.label.replace(/\s*\([^)]*\)\s*$/, "");
       els.stageDimsLabel.textContent = `${state.targetW} × ${state.targetH} px · ${preset.physical}`;
     }
+
+    updatePresetTrigger();
 
     if (applyExportDefaults && !isCustom) {
       if (preset.maxKb) {
@@ -621,10 +798,48 @@
 
   // Event Binding
   function bindEvents() {
-    // Presets
-    els.presetSelect.addEventListener("change", () => {
-      state.presetId = els.presetSelect.value;
-      applyPreset(true);
+    // Searchable preset combobox
+    els.presetTrigger.addEventListener("click", () => {
+      if (state.isPresetOpen) closePresetDropdown(false);
+      else openPresetDropdown();
+    });
+
+    els.presetTrigger.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openPresetDropdown();
+      }
+    });
+
+    els.presetSearch.addEventListener("input", () => {
+      renderPresetOptions(els.presetSearch.value);
+    });
+
+    els.presetSearch.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setActiveOptionIndex(state.activePresetIndex + 1);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setActiveOptionIndex(state.activePresetIndex - 1);
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        const activeEl = state.visibleOptionEls[state.activePresetIndex];
+        if (activeEl?.dataset.presetId) {
+          selectPreset(activeEl.dataset.presetId);
+        }
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        closePresetDropdown(true);
+      }
+    });
+
+    els.presetCustomOption.addEventListener("click", () => selectPreset("custom"));
+
+    document.addEventListener("click", (e) => {
+      if (state.isPresetOpen && !els.presetCombobox.contains(e.target)) {
+        closePresetDropdown(false);
+      }
     });
 
     [els.customWidth, els.customHeight, els.customUnit, els.customDpi].forEach((el) => {
