@@ -763,6 +763,7 @@
       resizeDisplayCanvas();
       renderEditor();
       scheduleExport(true);
+      openPresetConfirmModal();
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
@@ -913,6 +914,50 @@
     els.modalBody.innerHTML = content.html;
     els.modalBackdrop.hidden = false;
     els.modalCloseBtn.focus();
+  }
+
+  function openPresetConfirmModal() {
+    const preset = getActivePreset();
+    const isCustom = preset.id === "custom";
+    const px = isCustom ? computeCustomPixels() : getPresetPixels(preset);
+    const dimsText = isCustom
+      ? `${px.w} × ${px.h} px · ${px.physical}`
+      : `${px.w} × ${px.h} px · ${preset.physical}`;
+    const fmt = els.formatSelect.value === "image/webp" ? "WebP" : els.formatSelect.value === "image/png" ? "PNG" : "JPG";
+    const limitText = els.enableMaxKb.checked ? `Max ${els.maxKbInput.value || preset.maxKb} KB · ${fmt}` : fmt;
+
+    els.modalTitle.textContent = "Confirm document preset";
+    els.modalBody.innerHTML = `
+      <p>Your photo is loaded. Please confirm this is the preset you need:</p>
+      <div class="confirm-preset-card">
+        <div class="confirm-preset-name"></div>
+        <div class="confirm-preset-meta"></div>
+      </div>
+      <div class="confirm-preset-actions">
+        <button type="button" id="confirmChangePresetBtn" class="btn-ghost">Choose another preset</button>
+        <button type="button" id="confirmKeepPresetBtn" class="btn-primary">Keep this preset</button>
+      </div>
+    `;
+    els.modalBody.querySelector(".confirm-preset-name").textContent = isCustom ? "Custom Size" : preset.label;
+    els.modalBody.querySelector(".confirm-preset-meta").textContent = `${dimsText} · ${limitText}`;
+
+    els.modalBackdrop.hidden = false;
+
+    const keepBtn = document.getElementById("confirmKeepPresetBtn");
+    const changeBtn = document.getElementById("confirmChangePresetBtn");
+
+    keepBtn.addEventListener("click", () => {
+      closeModal();
+      els.cropCanvas.focus();
+    });
+
+    changeBtn.addEventListener("click", () => {
+      closeModal();
+      els.presetCombobox.scrollIntoView({ behavior: "smooth", block: "center" });
+      setTimeout(() => openPresetDropdown(), 120);
+    });
+
+    keepBtn.focus();
   }
 
   function closeModal() {
