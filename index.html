@@ -106,8 +106,23 @@
           </div>
 
           <div class="stage-footer" id="stageFooter" hidden>
-            <span class="hint-text">Drag to move · Scroll or pinch to zoom · Arrow keys to nudge</span>
+            <div class="nudge-group" role="group" aria-label="Move photo position">
+              <span class="nudge-label">Nudge</span>
+              <div class="nudge-buttons">
+                <button type="button" class="icon-btn nudge-btn" data-nudge="left" title="Nudge left (←)" aria-label="Move photo left">←</button>
+                <button type="button" class="icon-btn nudge-btn" data-nudge="up" title="Nudge up (↑)" aria-label="Move photo up">↑</button>
+                <button type="button" class="icon-btn nudge-btn" data-nudge="down" title="Nudge down (↓)" aria-label="Move photo down">↓</button>
+                <button type="button" class="icon-btn nudge-btn" data-nudge="right" title="Nudge right (→)" aria-label="Move photo right">→</button>
+              </div>
+            </div>
             <div class="quick-transform">
+              <button type="button" id="undoBtn" class="icon-btn" title="Undo (Ctrl/⌘+Z)" aria-label="Undo" disabled>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
+              </button>
+              <button type="button" id="redoBtn" class="icon-btn" title="Redo (Ctrl/⌘+Shift+Z)" aria-label="Redo" disabled>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg>
+              </button>
+              <span class="toolbar-divider" aria-hidden="true"></span>
               <button type="button" id="rotateLeftBtn" class="icon-btn" title="Rotate 90° left" aria-label="Rotate 90 degrees left">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
               </button>

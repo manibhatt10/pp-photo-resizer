@@ -102,6 +102,8 @@
     stageFooter: document.getElementById("stageFooter"),
     errorBanner: document.getElementById("errorBanner"),
 
+    undoBtn: document.getElementById("undoBtn"),
+    redoBtn: document.getElementById("redoBtn"),
     rotateLeftBtn: document.getElementById("rotateLeftBtn"),
     rotateRightBtn: document.getElementById("rotateRightBtn"),
     flipHBtn: document.getElementById("flipHBtn"),
@@ -172,7 +174,11 @@
     // Combobox state
     isPresetOpen: false,
     activePresetIndex: -1,
-    visibleOptionEls: []
+    visibleOptionEls: [],
+    // Undo/redo history
+    history: [],
+    historyIndex: -1,
+    historyTimer: null
   };
 
   const cropCtx = els.cropCanvas.getContext("2d");
@@ -594,6 +600,120 @@
     els.flipHBtn.classList.toggle("active", state.flipH);
   }
 
+  // --- Undo / Redo History ---
+  const MAX_HISTORY = 40;
+
+  function captureSnapshot() {
+    return {
+      zoom: state.zoom,
+      offsetX: state.offsetX,
+      offsetY: state.offsetY,
+      rotate90: state.rotate90,
+      straighten: state.straighten,
+      flipH: state.flipH,
+      brightness: state.brightness,
+      contrast: state.contrast
+    };
+  }
+
+  function snapshotsEqual(a, b) {
+    if (!a || !b) return false;
+    return (
+      Math.abs(a.zoom - b.zoom) < 0.0001 &&
+      Math.abs(a.offsetX - b.offsetX) < 0.0001 &&
+      Math.abs(a.offsetY - b.offsetY) < 0.0001 &&
+      a.rotate90 === b.rotate90 &&
+      Math.abs(a.straighten - b.straighten) < 0.0001 &&
+      a.flipH === b.flipH &&
+      a.brightness === b.brightness &&
+      a.contrast === b.contrast
+    );
+  }
+
+  function updateHistoryButtons() {
+    const hasImg = Boolean(state.image);
+    els.undoBtn.disabled = !hasImg || state.historyIndex <= 0;
+    els.redoBtn.disabled = !hasImg || state.historyIndex >= state.history.length - 1;
+  }
+
+  function resetHistory() {
+    state.history = [captureSnapshot()];
+    state.historyIndex = 0;
+    updateHistoryButtons();
+  }
+
+  function commitHistory() {
+    if (!state.image) return;
+    if (state.historyTimer) {
+      clearTimeout(state.historyTimer);
+      state.historyTimer = null;
+    }
+    const snap = captureSnapshot();
+    const current = state.history[state.historyIndex];
+    if (snapshotsEqual(current, snap)) return;
+
+    // Discard any redo branch
+    state.history = state.history.slice(0, state.historyIndex + 1);
+    state.history.push(snap);
+    if (state.history.length > MAX_HISTORY) {
+      state.history.shift();
+    } else {
+      state.historyIndex += 1;
+    }
+    updateHistoryButtons();
+  }
+
+  function scheduleHistoryCommit() {
+    if (state.historyTimer) clearTimeout(state.historyTimer);
+    state.historyTimer = setTimeout(commitHistory, 260);
+  }
+
+  function applySnapshot(snap) {
+    if (!snap) return;
+    state.zoom = snap.zoom;
+    state.offsetX = snap.offsetX;
+    state.offsetY = snap.offsetY;
+    state.rotate90 = snap.rotate90;
+    state.straighten = snap.straighten;
+    state.flipH = snap.flipH;
+    state.brightness = snap.brightness;
+    state.contrast = snap.contrast;
+    syncSlidersFromState();
+    renderEditor();
+    scheduleExport();
+    updateHistoryButtons();
+  }
+
+  function undo() {
+    if (!state.image || state.historyIndex <= 0) return;
+    if (state.historyTimer) {
+      clearTimeout(state.historyTimer);
+      state.historyTimer = null;
+    }
+    state.historyIndex -= 1;
+    applySnapshot(state.history[state.historyIndex]);
+  }
+
+  function redo() {
+    if (!state.image || state.historyIndex >= state.history.length - 1) return;
+    if (state.historyTimer) {
+      clearTimeout(state.historyTimer);
+      state.historyTimer = null;
+    }
+    state.historyIndex += 1;
+    applySnapshot(state.history[state.historyIndex]);
+  }
+
+  function nudgePhoto(dir, step = 0.008) {
+    if (!state.image) return;
+    if (dir === "left") state.offsetX -= step;
+    else if (dir === "right") state.offsetX += step;
+    else if (dir === "up") state.offsetY -= step;
+    else if (dir === "down") state.offsetY += step;
+    renderEditor();
+    scheduleExport();
+  }
+
   function centerFit() {
     state.zoom = 1;
     state.offsetX = 0;
@@ -601,9 +721,10 @@
     syncSlidersFromState();
     renderEditor();
     scheduleExport();
+    commitHistory();
   }
 
-  function resetAll() {
+  function resetAll(recordHistory = true) {
     state.zoom = 1;
     state.offsetX = 0;
     state.offsetY = 0;
@@ -615,6 +736,7 @@
     syncSlidersFromState();
     renderEditor();
     scheduleExport();
+    if (recordHistory) commitHistory();
   }
 
   function loadImageFile(file) {
@@ -635,7 +757,8 @@
       }
       state.image = img;
       state.fileName = file.name.replace(/\.[^.]+$/, "") || "photo";
-      resetAll();
+      resetAll(false);
+      resetHistory();
       setControlsEnabled(true);
       resizeDisplayCanvas();
       renderEditor();
@@ -932,6 +1055,7 @@
       if (!state.isDragging) return;
       state.isDragging = false;
       scheduleExport();
+      commitHistory();
     };
     els.cropCanvas.addEventListener("pointerup", endDrag);
     els.cropCanvas.addEventListener("pointercancel", endDrag);
@@ -1025,6 +1149,7 @@
       state.isDragging = false;
       state.lastPinchDist = 0;
       scheduleExport();
+      commitHistory();
     };
     els.cropCanvas.addEventListener("touchend", endTouch);
     els.cropCanvas.addEventListener("touchcancel", endTouch);
@@ -1040,6 +1165,7 @@
         syncSlidersFromState();
         renderEditor();
         scheduleExport();
+        scheduleHistoryCommit();
       },
       { passive: false }
     );
@@ -1069,28 +1195,76 @@
         e.preventDefault();
         renderEditor();
         scheduleExport();
+        scheduleHistoryCommit();
       }
     });
+
+    // On-screen nudge buttons (tap for precision, hold to repeat)
+    document.querySelectorAll("[data-nudge]").forEach((btn) => {
+      const dir = btn.dataset.nudge;
+      let holdTimer = null;
+      let repeatTimer = null;
+
+      const startHold = (e) => {
+        if (!state.image) return;
+        e.preventDefault();
+        nudgePhoto(dir, 0.008);
+        holdTimer = setTimeout(() => {
+          repeatTimer = setInterval(() => nudgePhoto(dir, 0.012), 55);
+        }, 260);
+      };
+
+      const stopHold = () => {
+        if (holdTimer) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+        if (repeatTimer) {
+          clearInterval(repeatTimer);
+          repeatTimer = null;
+        }
+        commitHistory();
+      };
+
+      btn.addEventListener("pointerdown", startHold);
+      btn.addEventListener("pointerup", stopHold);
+      btn.addEventListener("pointerleave", stopHold);
+      btn.addEventListener("pointercancel", stopHold);
+      btn.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          nudgePhoto(dir, 0.008);
+          commitHistory();
+        }
+      });
+    });
+
+    // Undo / Redo buttons
+    els.undoBtn.addEventListener("click", undo);
+    els.redoBtn.addEventListener("click", redo);
 
     // Quick transform buttons
     els.rotateLeftBtn.addEventListener("click", () => {
       state.rotate90 = (state.rotate90 + 270) % 360;
       renderEditor();
       scheduleExport();
+      commitHistory();
     });
     els.rotateRightBtn.addEventListener("click", () => {
       state.rotate90 = (state.rotate90 + 90) % 360;
       renderEditor();
       scheduleExport();
+      commitHistory();
     });
     els.flipHBtn.addEventListener("click", () => {
       state.flipH = !state.flipH;
       syncSlidersFromState();
       renderEditor();
       scheduleExport();
+      commitHistory();
     });
     els.centerBtn.addEventListener("click", centerFit);
-    els.resetBtn.addEventListener("click", resetAll);
+    els.resetBtn.addEventListener("click", () => resetAll(true));
 
     // Sliders
     els.zoomRange.addEventListener("input", () => {
@@ -1098,24 +1272,28 @@
       els.zoomValue.textContent = `${Math.round(state.zoom * 100)}%`;
       renderEditor();
       scheduleExport();
+      scheduleHistoryCommit();
     });
     els.straightenRange.addEventListener("input", () => {
       state.straighten = parseFloat(els.straightenRange.value);
       els.straightenValue.textContent = `${state.straighten.toFixed(1)}°`;
       renderEditor();
       scheduleExport();
+      scheduleHistoryCommit();
     });
     els.brightnessRange.addEventListener("input", () => {
       state.brightness = parseInt(els.brightnessRange.value, 10);
       els.brightnessValue.textContent = state.brightness > 0 ? `+${state.brightness}` : String(state.brightness);
       renderEditor();
       scheduleExport();
+      scheduleHistoryCommit();
     });
     els.contrastRange.addEventListener("input", () => {
       state.contrast = parseInt(els.contrastRange.value, 10);
       els.contrastValue.textContent = state.contrast > 0 ? `+${state.contrast}` : String(state.contrast);
       renderEditor();
       scheduleExport();
+      scheduleHistoryCommit();
     });
 
     // Output controls
@@ -1144,7 +1322,27 @@
       if (e.target === els.modalBackdrop) closeModal();
     });
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !els.modalBackdrop.hidden) closeModal();
+      if (e.key === "Escape" && !els.modalBackdrop.hidden) {
+        closeModal();
+        return;
+      }
+
+      // Global Undo / Redo shortcuts (ignore while typing in form inputs)
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || !els.modalBackdrop.hidden) return;
+      if (!state.image) return;
+
+      const isMod = e.metaKey || e.ctrlKey;
+      if (!isMod) return;
+      const key = e.key.toLowerCase();
+
+      if (key === "z" && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if ((key === "z" && e.shiftKey) || (key === "y" && e.ctrlKey && !e.metaKey)) {
+        e.preventDefault();
+        redo();
+      }
     });
   }
 
