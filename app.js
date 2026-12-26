@@ -712,7 +712,7 @@
     els.cropCanvas.addEventListener("pointerup", endDrag);
     els.cropCanvas.addEventListener("pointercancel", endDrag);
 
-    // Touch pinch-to-zoom & 2-finger pan (1-finger drag scrolls the page natively via touch-action: pan-y)
+    // Touch 1-finger pan & 2-finger pinch-to-zoom (seamless handoff between 1 and 2 fingers)
     const getTouchMetrics = (touches) => {
       const a = touches[0];
       const b = touches[1];
@@ -728,13 +728,22 @@
     els.cropCanvas.addEventListener(
       "touchstart",
       (e) => {
-        if (!state.image || e.touches.length !== 2) return;
-        e.preventDefault();
-        const { dist, midX, midY } = getTouchMetrics(e.touches);
-        state.isPinching = true;
-        state.lastPinchDist = dist;
-        state.lastPinchMidX = midX;
-        state.lastPinchMidY = midY;
+        if (!state.image) return;
+        if (e.touches.length === 1) {
+          e.preventDefault();
+          state.isPinching = false;
+          state.isDragging = true;
+          state.lastPointerX = e.touches[0].clientX;
+          state.lastPointerY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          e.preventDefault();
+          const { dist, midX, midY } = getTouchMetrics(e.touches);
+          state.isDragging = false;
+          state.isPinching = true;
+          state.lastPinchDist = dist;
+          state.lastPinchMidX = midX;
+          state.lastPinchMidY = midY;
+        }
       },
       { passive: false }
     );
@@ -742,38 +751,59 @@
     els.cropCanvas.addEventListener(
       "touchmove",
       (e) => {
-        if (!state.image || !state.isPinching || e.touches.length !== 2) return;
-        e.preventDefault();
+        if (!state.image) return;
         const rect = els.cropCanvas.getBoundingClientRect();
-        const { dist, midX, midY } = getTouchMetrics(e.touches);
 
-        if (state.lastPinchDist > 0) {
-          const scaleFactor = dist / state.lastPinchDist;
-          state.zoom = clamp(state.zoom * scaleFactor, 1, 4);
+        if (e.touches.length === 1 && state.isDragging) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - state.lastPointerX;
+          const dy = e.touches[0].clientY - state.lastPointerY;
+          state.lastPointerX = e.touches[0].clientX;
+          state.lastPointerY = e.touches[0].clientY;
+          state.offsetX += dx / rect.width;
+          state.offsetY += dy / rect.height;
+          renderEditor();
+        } else if (e.touches.length === 2 && state.isPinching) {
+          e.preventDefault();
+          const { dist, midX, midY } = getTouchMetrics(e.touches);
+
+          if (state.lastPinchDist > 0) {
+            const scaleFactor = dist / state.lastPinchDist;
+            state.zoom = clamp(state.zoom * scaleFactor, 1, 4);
+          }
+
+          state.offsetX += (midX - state.lastPinchMidX) / rect.width;
+          state.offsetY += (midY - state.lastPinchMidY) / rect.height;
+
+          state.lastPinchDist = dist;
+          state.lastPinchMidX = midX;
+          state.lastPinchMidY = midY;
+
+          syncSlidersFromState();
+          renderEditor();
         }
-
-        state.offsetX += (midX - state.lastPinchMidX) / rect.width;
-        state.offsetY += (midY - state.lastPinchMidY) / rect.height;
-
-        state.lastPinchDist = dist;
-        state.lastPinchMidX = midX;
-        state.lastPinchMidY = midY;
-
-        syncSlidersFromState();
-        renderEditor();
       },
       { passive: false }
     );
 
-    const endPinch = (e) => {
-      if (!state.isPinching) return;
-      if (e.touches && e.touches.length === 2) return;
+    const endTouch = (e) => {
+      if (e.touches && e.touches.length === 1) {
+        // One finger lifted after a pinch: continue panning seamlessly without jumping
+        state.isPinching = false;
+        state.lastPinchDist = 0;
+        state.isDragging = true;
+        state.lastPointerX = e.touches[0].clientX;
+        state.lastPointerY = e.touches[0].clientY;
+        return;
+      }
+      if (!state.isPinching && !state.isDragging) return;
       state.isPinching = false;
+      state.isDragging = false;
       state.lastPinchDist = 0;
       scheduleExport();
     };
-    els.cropCanvas.addEventListener("touchend", endPinch);
-    els.cropCanvas.addEventListener("touchcancel", endPinch);
+    els.cropCanvas.addEventListener("touchend", endTouch);
+    els.cropCanvas.addEventListener("touchcancel", endTouch);
 
     // Wheel zoom
     els.cropCanvas.addEventListener(
