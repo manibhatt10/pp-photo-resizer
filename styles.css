@@ -51,6 +51,10 @@ body {
   border: 0;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 .container {
   max-width: 1120px;
   margin: 0 auto;
@@ -278,17 +282,122 @@ body {
   overflow: hidden;
 }
 
+/* Empty stage layout (dropzone + example photo) */
+.empty-stage {
+  width: 100%;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
 /* Dropzone */
 .dropzone {
-  width: 100%;
-  max-width: 460px;
+  flex: 1 1 280px;
+  max-width: 400px;
   background: var(--surface);
   border: 2px dashed var(--border-strong);
   border-radius: var(--radius);
-  padding: 40px 28px;
+  padding: 32px 24px;
   text-align: center;
   cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+/* Example alignment card */
+.example-card {
+  flex: 0 0 212px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+}
+
+.example-card-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.example-photo-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 186px;
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #ffffff;
+}
+
+.example-photo-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.example-guides {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ex-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1.5px dashed rgba(15, 76, 129, 0.85);
+}
+
+.ex-line-eye {
+  border-top-style: solid;
+  border-top-color: rgba(15, 76, 129, 0.9);
+}
+
+.ex-line span {
+  position: absolute;
+  left: 4px;
+  top: -15px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #ffffff;
+  background: rgba(15, 76, 129, 0.88);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.ex-line-eye span {
+  left: auto;
+  right: 4px;
+  top: -15px;
+}
+
+.example-caption {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.35;
+}
+
+.modal-example {
+  max-width: 210px;
+  margin: 0 auto 14px;
 }
 
 .dropzone:hover,
@@ -364,6 +473,7 @@ body {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  line-height: 1.2;
 }
 
 .guide-overlay.hidden {
@@ -831,6 +941,15 @@ input[type="range"]:disabled {
 }
 
 @media (max-width: 560px) {
+  .example-card {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+
+  .example-photo-wrap {
+    max-width: 190px;
+  }
+
   .site-nav {
     gap: 0;
   }

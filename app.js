@@ -9,6 +9,14 @@
     guide: {
       title: "Passport & Visa Photo Guide",
       html: `
+        <div class="example-photo-wrap modal-example">
+          <img src="assets/example-passport-photo.jpg" alt="Example of a properly aligned passport photo" />
+          <div class="example-guides" aria-hidden="true">
+            <div class="ex-line" style="top: 7%;"><span>Crown</span></div>
+            <div class="ex-line ex-line-eye" style="top: 39%;"><span>Eyes</span></div>
+            <div class="ex-line" style="top: 66%;"><span>Chin</span></div>
+          </div>
+        </div>
         <h4>Before you upload</h4>
         <ul>
           <li>Face the camera directly with a neutral expression and both eyes open.</li>
@@ -78,6 +86,7 @@
     toggleGuide: document.getElementById("toggleGuide"),
     changePhotoBtn: document.getElementById("changePhotoBtn"),
 
+    emptyStage: document.getElementById("emptyStage"),
     dropzone: document.getElementById("dropzone"),
     fileInput: document.getElementById("fileInput"),
     editorContainer: document.getElementById("editorContainer"),
@@ -386,7 +395,7 @@
     els.contrastRange.disabled = !enabled;
     els.downloadBtn.disabled = !enabled;
     els.changePhotoBtn.hidden = !enabled;
-    els.dropzone.hidden = enabled;
+    els.emptyStage.hidden = enabled;
     els.editorContainer.hidden = !enabled;
     els.stageFooter.hidden = !enabled;
     els.previewPlaceholder.hidden = enabled;
