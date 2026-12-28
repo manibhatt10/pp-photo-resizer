@@ -96,8 +96,14 @@ body {
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: var(--accent-tint);
-  color: var(--accent);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.brand-mark img {
+  display: block;
+  width: 32px;
+  height: 32px;
 }
 
 .site-nav {

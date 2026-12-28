@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="PP Photo Resizer mark">
+  <!-- Crop / viewfinder corners -->
+  <g fill="none" stroke="#0f4c81" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 23v-8a5 5 0 0 1 5-5h8" />
+    <path d="M41 10h8a5 5 0 0 1 5 5v8" />
+    <path d="M54 41v8a5 5 0 0 1-5 5h-8" />
+    <path d="M23 54h-8a5 5 0 0 1-5-5v-8" />
+  </g>
+
+  <!-- Minimal centered silhouette -->
+  <circle cx="32" cy="26" r="7.6" fill="#0f4c81" />
+  <path
+    d="M18.8 45.8c0-6.2 5.5-10.1 13.2-10.1s13.2 3.9 13.2 10.1a2.4 2.4 0 0 1-2.4 2.4H21.2a2.4 2.4 0 0 1-2.4-2.4Z"
+    fill="#0f4c81"
+  />
+</svg>
