@@ -64,6 +64,7 @@
       html: `
         <p>Found a preset that needs updating, or have feedback about PP Photo Resizer?</p>
         <p>Email: <a href="mailto:bhattmani10@gmail.com">bhattmani10@gmail.com</a></p>
+        <p>Source code &amp; issues: <a href="https://github.com/manibhatt10/pp-photo-resizer" target="_blank" rel="noopener noreferrer">github.com/manibhatt10/pp-photo-resizer</a></p>
         <p>Please do <strong>not</strong> email personal ID photos or passport scans.</p>
       `
     }
