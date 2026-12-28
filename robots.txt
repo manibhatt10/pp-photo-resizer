@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://manibhatt10.github.io/pp-photo-resizer/sitemap.xml

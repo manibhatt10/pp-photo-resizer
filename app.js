@@ -537,8 +537,8 @@
       return;
     }
 
-    const imgW = state.image.naturalWidth;
-    const imgH = state.image.naturalHeight;
+    const imgW = state.image.naturalWidth || state.image.width;
+    const imgH = state.image.naturalHeight || state.image.height;
     const swapped = state.rotate90 % 180 !== 0;
     const effW = swapped ? imgH : imgW;
     const effH = swapped ? imgW : imgH;
@@ -740,6 +740,22 @@
     if (recordHistory) commitHistory();
   }
 
+  const MAX_WORKING_DIM = 2000;
+
+  function createWorkingCopy(img) {
+    const longest = Math.max(img.naturalWidth, img.naturalHeight);
+    if (longest <= MAX_WORKING_DIM) return img;
+    const scale = MAX_WORKING_DIM / longest;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  }
+
   function loadImageFile(file) {
     showError("");
     if (!file) return;
@@ -756,7 +772,7 @@
         showError("This image is too small (minimum 100 × 100 px). Please choose a higher-resolution photo.");
         return;
       }
-      state.image = img;
+      state.image = createWorkingCopy(img);
       state.fileName = file.name.replace(/\.[^.]+$/, "") || "photo";
       resetAll(false);
       resetHistory();
